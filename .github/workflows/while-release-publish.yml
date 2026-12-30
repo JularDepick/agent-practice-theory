@@ -1,0 +1,58 @@
+name: Release Publish
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  post-release:
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout v4.2.2
+      - name: Checkout main
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      # actions/setup-node v4.1.0
+      - name: Setup Node
+        uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af
+        with:
+          node-version: 24
+      - name: Package assets .zip
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          mkdir ./temp
+          zip -r "./temp/agent-practice-theory-${TAG}@develop.zip" ./agent-practice-theory/develop
+          ls -lh "./temp/agent-practice-theory-${TAG}@develop.zip"
+          zip -r "./temp/agent-practice-theory-${TAG}.zip" ./agent-practice-theory
+          ls -lh "./temp/agent-practice-theory-${TAG}.zip"
+      - name: Upload .zip into release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          gh release upload "$TAG" "./temp/agent-practice-theory-${TAG}@develop.zip" --clobber
+          gh release upload "$TAG" "./temp/agent-practice-theory-${TAG}.zip" --clobber
+
+      - name: Update release-latest.json
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          RELEASE_CREATED_AT: ${{ github.event.release.created_at }}
+        run: node scripts/update@release-latest.json.mjs
+      - name: Commit and push to main
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -z "$(git status --porcelain -- release-latest.json)" ]; then
+            echo "release-latest.json 无变更、跳过提交"
+            exit 0
+          fi
+          git add release-latest.json
+          git commit -m "chore: update release-latest.json after release ${{ github.event.release.tag_name }}"
+          git pull --rebase origin main
+          git push origin main

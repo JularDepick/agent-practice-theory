@@ -1,0 +1,12 @@
+# Release & Build
+release/
+releases/
+build/
+dist/
+
+# Temporary
+temp/
+tmp/
+
+# Binary
+*.zip
